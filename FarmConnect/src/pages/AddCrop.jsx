@@ -2,6 +2,8 @@ import React, { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/client";
 import "../styles/dashboard.css";
+import VoiceInputButton from "../components/VoiceInputButton";
+import { getSpeechErrorMessage, parseSpokenNumber } from "../utils/voiceInput";
 
 const AddCrop = () => {
   const navigate = useNavigate();
@@ -16,6 +18,7 @@ const AddCrop = () => {
   const [speechError, setSpeechError] = useState("");
   const [voiceStatus, setVoiceStatus] = useState("");
   const [isVoiceActive, setIsVoiceActive] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState("ta-IN");
 
   const recognitionRef = useRef(null);
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -39,139 +42,6 @@ const AddCrop = () => {
   };
 
   const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-  const parseTamilNumber = (text) => {
-    if (!text) return null;
-
-    const normalized = text.toLowerCase();
-
-    const unitsMap = {
-      "பூஜ்யம்": 0,
-      "சூனியம்": 0,
-      "ஒரு": 1,
-      "ஒன்று": 1,
-      "இரண்டு": 2,
-      "மூன்று": 3,
-      "நான்கு": 4,
-      "ஐந்து": 5,
-      "ஆறு": 6,
-      "ஏழு": 7,
-      "எட்டு": 8,
-      "ஒன்பது": 9,
-    };
-
-    const teensMap = {
-      "பத்து": 10,
-      "பதினொன்று": 11,
-      "பன்னிரண்டு": 12,
-      "பதிமூன்று": 13,
-      "பதினான்கு": 14,
-      "பதினைந்து": 15,
-      "பதினாறு": 16,
-      "பதினேழு": 17,
-      "பதினெட்டு": 18,
-      "பத்தொன்பது": 19,
-    };
-
-    const tensMap = {
-      "இருபது": 20,
-      "முப்பது": 30,
-      "நாற்பது": 40,
-      "ஐம்பது": 50,
-      "அறுபது": 60,
-      "எழுபது": 70,
-      "எண்பது": 80,
-      "தொண்ணூறு": 90,
-    };
-
-    const hundredCompounds = {
-      "நூறு": 100,
-      "நூற்று": 100,
-      "நூற்ற": 100,
-      "இருநூறு": 200,
-      "முன்னூறு": 300,
-      "மூன்றுநூறு": 300,
-      "நானூறு": 400,
-      "ஐநூறு": 500,
-      "ஆறுநூறு": 600,
-      "எழுநூறு": 700,
-      "எண்ணூறு": 800,
-      "ஒன்பதுநூறு": 900,
-    };
-
-    const thousandCompounds = {
-      "ஆயிரம்": 1000,
-      "ஆயிரத்து": 1000,
-      "இரண்டாயிரம்": 2000,
-      "மூன்றாயிரம்": 3000,
-      "நான்காயிரம்": 4000,
-      "ஐந்தாயிரம்": 5000,
-      "ஆறாயிரம்": 6000,
-      "ஏழாயிரம்": 7000,
-      "எட்டாயிரம்": 8000,
-      "ஒன்பதாயிரம்": 9000,
-    };
-
-    const tokens = [
-      ...Object.keys(thousandCompounds),
-      ...Object.keys(hundredCompounds),
-      ...Object.keys(teensMap),
-      ...Object.keys(tensMap),
-      ...Object.keys(unitsMap),
-    ]
-      .sort((a, b) => b.length - a.length)
-      .map(escapeRegex);
-
-    const tokenRegex = new RegExp(tokens.join("|"), "g");
-    const matches = normalized.match(tokenRegex) || [];
-
-    if (!matches.length) return null;
-
-    let total = 0;
-    let current = 0;
-
-    for (const token of matches) {
-      if (thousandCompounds[token]) {
-        const value = thousandCompounds[token];
-        if (value === 1000) {
-          const base = current || 1;
-          total += base * 1000;
-          current = 0;
-        } else {
-          total += value;
-        }
-        continue;
-      }
-
-      if (hundredCompounds[token]) {
-        const value = hundredCompounds[token];
-        if (value === 100) {
-          const base = current || 1;
-          total += base * 100;
-          current = 0;
-        } else {
-          current += value;
-        }
-        continue;
-      }
-
-      if (teensMap[token]) {
-        current += teensMap[token];
-        continue;
-      }
-
-      if (tensMap[token]) {
-        current += tensMap[token];
-        continue;
-      }
-
-      if (Object.prototype.hasOwnProperty.call(unitsMap, token)) {
-        current += unitsMap[token];
-      }
-    }
-
-    return total + current || null;
-  };
 
   const parseVoiceInput = (transcript) => {
     const lower = transcript.toLowerCase();
@@ -203,14 +73,14 @@ const AddCrop = () => {
 
     if (!priceValue) {
       const priceText = extractAfterKeyword(priceKeywords);
-      const tamilPrice = parseTamilNumber(priceText);
-      if (tamilPrice) priceValue = tamilPrice.toString();
+      const spokenPrice = parseSpokenNumber(priceText);
+      if (spokenPrice !== null) priceValue = spokenPrice;
     }
 
     if (!quantityValue) {
       const quantityText = extractAfterKeyword(quantityKeywords);
-      const tamilQuantity = parseTamilNumber(quantityText);
-      if (tamilQuantity) quantityValue = tamilQuantity.toString();
+      const spokenQuantity = parseSpokenNumber(quantityText);
+      if (spokenQuantity !== null) quantityValue = spokenQuantity;
     }
 
     if (priceValue) setPrice(priceValue);
@@ -232,7 +102,7 @@ const AddCrop = () => {
     if (cutIndex > 0) {
       namePart = transcript.slice(0, cutIndex);
     }
-    namePart = namePart.replace(/[:\-]/g, " ").trim();
+    namePart = namePart.replace(/[:-]/g, " ").trim();
     if (namePart) {
       setCropName(namePart);
     }
@@ -253,7 +123,7 @@ const AddCrop = () => {
     }
 
     const recognition = new SpeechRecognition();
-    recognition.lang = "ta-IN";
+    recognition.lang = voiceLanguage;
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
 
@@ -266,7 +136,7 @@ const AddCrop = () => {
     };
 
     recognition.onerror = (event) => {
-      setSpeechError(event.error || "Voice input failed. Please try again.");
+      setSpeechError(getSpeechErrorMessage(event.error));
     };
 
     recognition.onend = () => {
@@ -275,7 +145,13 @@ const AddCrop = () => {
 
     recognitionRef.current = recognition;
     setIsVoiceActive(true);
-    recognition.start();
+    try {
+      recognition.start();
+    } catch (startError) {
+      recognitionRef.current = null;
+      setIsVoiceActive(false);
+      setSpeechError(startError.message || "Could not start voice input.");
+    }
   };
 
   const stopVoiceInput = () => {
@@ -359,41 +235,64 @@ const AddCrop = () => {
             {isVoiceActive ? "Stop Voice Input" : "Voice Input"}
           </button>
           <span style={{ fontSize: "0.9rem", color: "#555" }}>
-            Say: "தக்காளி விலை ஐம்பது அளவு நூறு விவரம் புதியது"
+            {voiceLanguage === "ta-IN"
+              ? 'தமிழில் பேசுங்கள்: "தக்காளி விலை ஐம்பது அளவு நூறு விவரம் புதியது"'
+              : 'Speak in English: "Tomato price fifty quantity one hundred description fresh produce"'}
           </span>
         </div>
+        <div className="voice-language-control">
+          <label htmlFor="add-crop-voice-language">Voice language</label>
+          <select
+            id="add-crop-voice-language"
+            value={voiceLanguage}
+            onChange={(e) => setVoiceLanguage(e.target.value)}
+          >
+            <option value="ta-IN">Tamil</option>
+            <option value="en-IN">English (India)</option>
+          </select>
+        </div>
 
-        <label>
-          Crop Name <span className="required">*</span>
-        </label>
+        <div className="crop-field-label">
+          <label htmlFor="crop-name">Crop Name <span className="required">*</span></label>
+          <VoiceInputButton fieldName="crop name" language={voiceLanguage} onTranscript={setCropName} />
+        </div>
         <input
+          id="crop-name"
           type="text"
           value={cropName}
           onChange={(e) => setCropName(e.target.value)}
           placeholder="Enter crop name"
         />
 
-        <label>Description (optional)</label>
+        <div className="crop-field-label">
+          <label htmlFor="crop-description">Description (optional)</label>
+          <VoiceInputButton fieldName="description" language={voiceLanguage} onTranscript={setDescription} />
+        </div>
         <textarea
+          id="crop-description"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Enter description"
         ></textarea>
 
-        <label>
-          Price per kg (₹) <span className="required">*</span>
-        </label>
+        <div className="crop-field-label">
+          <label htmlFor="crop-price">Price per kg (₹) <span className="required">*</span></label>
+          <VoiceInputButton fieldName="price" language={voiceLanguage} numeric onTranscript={setPrice} />
+        </div>
         <input
+          id="crop-price"
           type="number"
           value={price}
           onChange={(e) => setPrice(e.target.value)}
           placeholder="Enter price (e.g., 40)"
         />
 
-        <label>
-          Quantity (kg) <span className="required">*</span>
-        </label>
+        <div className="crop-field-label">
+          <label htmlFor="crop-quantity">Quantity (kg) <span className="required">*</span></label>
+          <VoiceInputButton fieldName="quantity" language={voiceLanguage} numeric onTranscript={setQuantity} />
+        </div>
         <input
+          id="crop-quantity"
           type="number"
           value={quantity}
           onChange={(e) => setQuantity(e.target.value)}
